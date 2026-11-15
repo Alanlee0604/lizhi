@@ -55,7 +55,7 @@ async function main(): Promise<number> {
         () => {
           const text = document.body?.innerText || "";
           return (
-            text.includes("本周热力歌曲") ||
+            text.includes("热力值") ||
             text.includes("人机验证") ||
             text.includes("安全验证码") ||
             text.includes("滑动验证") ||
@@ -64,11 +64,11 @@ async function main(): Promise<number> {
             text.includes("风控")
           );
         },
-        { timeout: 45000 },
+        { timeout: 60000 },
       );
-      diagnose.push("waitForFunction: heat board or restriction text appeared");
+      diagnose.push("waitForFunction: 热力值 rows or restriction text appeared");
     } catch (error) {
-      diagnose.push(`waitForFunction timeout: ${error instanceof Error ? error.message : String(error)}`);
+      diagnose.push(`waitForFunction timeout waiting for 热力值: ${error instanceof Error ? error.message : String(error)}`);
     }
     visibleText = (await page.locator("body").innerText()) || "";
     await page.screenshot({ path: join(dir, "screenshot.png"), fullPage: true });
