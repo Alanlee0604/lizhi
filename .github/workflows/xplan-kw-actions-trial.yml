@@ -1,0 +1,68 @@
+# Isolated one-shot trial: GitHub-hosted runner browser read of 本周热力歌曲.
+# Not production ingest. No schedule. Do not copy onto other workflows.
+name: xplan-kw-actions-trial
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/xplan-kw-isolated-8f1f
+    paths:
+      - "scripts/xplan-kw-actions-trial/**"
+      - ".github/workflows/xplan-kw-actions-trial.yml"
+
+concurrency:
+  group: xplan-kw-actions-trial
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  official-docs:
+    name: official-docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch public official documentation pages
+        env:
+          HEAT_TRIAL_OUT: ${{ runner.temp }}/heat-trial
+        run: node scripts/xplan-kw-actions-trial/check-official-docs.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xplan-kw-actions-trial-official-docs
+          path: ${{ runner.temp }}/heat-trial/official-docs.json
+          if-no-files-found: warn
+
+  browser-trial:
+    name: browser-trial
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright Chromium on the hosted runner
+        run: |
+          npm install --no-save --no-package-lock tsx playwright
+          npx playwright install --with-deps chromium
+      - name: Read visible heat board
+        env:
+          HEAT_TRIAL_OUT: ${{ runner.temp }}/heat-trial
+        run: npx tsx scripts/xplan-kw-actions-trial/read-heat.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xplan-kw-actions-trial-browser
+          path: |
+            ${{ runner.temp }}/heat-trial/reading.json
+            ${{ runner.temp }}/heat-trial/visible.txt
+            ${{ runner.temp }}/heat-trial/screenshot.png
+            ${{ runner.temp }}/heat-trial/diagnose.log
+          if-no-files-found: warn
