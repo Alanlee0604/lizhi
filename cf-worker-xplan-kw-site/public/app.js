@@ -308,8 +308,18 @@ function showTip(event, svg, tip) {
     .join("");
   tip.innerHTML = `<strong>源站更新 ${shanghai(time)}</strong>${rows}<div class="muted">热力值 · 北京时间</div>`;
   tip.hidden = false;
-  const left = Math.min(event.offsetX + 12, rect.width - 200);
-  const top = Math.max(8, event.offsetY - 12);
+  const wrap = svg.closest(".chart-wrap") || svg.parentElement;
+  const wrapRect = wrap.getBoundingClientRect();
+  const tipRect = tip.getBoundingClientRect();
+  let left = event.clientX - wrapRect.left + 14;
+  let top = event.clientY - wrapRect.top - 12;
+  if (left + tipRect.width > wrapRect.width - 8) {
+    left = Math.max(8, event.clientX - wrapRect.left - tipRect.width - 14);
+  }
+  if (top < 8) top = 8;
+  if (top + tipRect.height > wrapRect.height - 8) {
+    top = Math.max(8, wrapRect.height - tipRect.height - 8);
+  }
   tip.style.left = `${left}px`;
   tip.style.top = `${top}px`;
 }
