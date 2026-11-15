@@ -7,6 +7,7 @@ cf-worker/.dev.vars
 cf-worker/node_modules
 cf-worker-xplan-kw-store/.dev.vars
 cf-worker-xplan-kw-cron/.dev.vars
+cf-worker-xplan-kw-site/.dev.vars
 *.tsbuildinfo
 artifacts
 .DS_Store

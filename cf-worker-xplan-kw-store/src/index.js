@@ -119,8 +119,16 @@ async function handleState(env) {
       lastCheckAt: latestAttempt?.at || null,
       lastSuccessAt: latestOk?.at || null,
       lastKind: latestOk ? "ingest" : latestAttempt?.kind || null,
-      cadenceMinutes: 2,
-      note: "独立热力值采集，不是鲜打票。STOP_AT 未设置。",
+      cadenceMinutes: null,
+      autoEnabled: false,
+      note: "自动采集未启用。本页只展示独立库已入库的热力值，不是鲜打票。",
+    },
+    autoCollection: {
+      enabled: false,
+      cadenceMinutes: null,
+      host: null,
+      reason:
+        "没有常驻 Chromium 采集主机。未启用 Cloudflare Browser Rendering。本临时 Cloud Agent VM 不作为生产采集器。",
     },
     views,
     snapshots: (snapshotRows || []).map(snapshotJson),

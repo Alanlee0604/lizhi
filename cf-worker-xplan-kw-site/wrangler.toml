@@ -1,0 +1,10 @@
+name = "lizhi-xplan-kw"
+main = "src/index.js"
+compatibility_date = "2026-11-15"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/health"]
+
+# Optional plain-text binding BUILD_SHA set at deploy. Never bind votes D1.

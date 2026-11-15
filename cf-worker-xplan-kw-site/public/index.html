@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>本周热力歌曲 · 独立观测</title>
+    <meta name="description" content="独立只读站。展示本周热力歌曲公开热力值，不是鲜打票，也不是第10期福利。" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="dash">
+      <p class="eyebrow" id="eyebrow">打歌2026·X舞台 · 本周热力歌曲</p>
+      <h1>本周热力歌曲 · 独立观测</h1>
+      <p class="lede">
+        只读独立库，展示<strong>本周热力歌曲</strong>公开<strong>热力值</strong>，不是已揭榜鲜打票，也不是第10期福利。
+        源站更新时间与采集时间均为 Asia/Shanghai。分端热力仅当详情实际显示时才记录。
+      </p>
+      <p class="alert" id="auto-banner">正在读取采集状态…</p>
+      <p class="meta" id="meta">正在读取独立库…</p>
+      <section class="cards" id="cards" aria-label="当前热力值"></section>
+      <section>
+        <h2>源站去重快照</h2>
+        <p class="muted">独立库 UNIQUE(period, artist_id, source_displayed_updated_at)。相同源时间只留一条。热力值缺失显示未采集到，不写成 0。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>排名</th>
+                <th>歌手</th>
+                <th>歌曲</th>
+                <th>热力值</th>
+                <th>源站时间</th>
+                <th>采集时间</th>
+              </tr>
+            </thead>
+            <tbody id="rows">
+              <tr>
+                <td colspan="6">正在读取…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <footer>
+        <p class="muted" id="foot">
+          本站跑在 Cloudflare Workers Static Assets，不写 votes.alan0828.cloud，不改旧站 DNS/SSO/SuperLIVE。
+        </p>
+      </footer>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
