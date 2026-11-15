@@ -48,10 +48,16 @@ export default {
       });
     }
     if (url.pathname === "/api/state") {
-      const response = await fetch(STORE_STATE, {
+      const storeRequest = new Request("https://lizhi-xplan-kw-store/api/state", {
         method: "GET",
         headers: { Accept: "application/json" },
       });
+      const response = env.STORE
+        ? await env.STORE.fetch(storeRequest)
+        : await fetch(STORE_STATE, {
+            method: "GET",
+            headers: { Accept: "application/json" },
+          });
       return new Response(response.body, {
         status: response.status,
         headers: {

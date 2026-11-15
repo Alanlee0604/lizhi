@@ -38,6 +38,7 @@ describe("Cloudflare site collection status", () => {
     assert.match(store, /autoCollection/);
     assert.match(store, /enabled: false/);
     assert.match(worker, /lizhi-xplan-kw-store/);
+    assert.match(worker, /env\.STORE/);
     assert.match(worker, /const FILES =/);
     assert.doesNotMatch(worker, /https:\/\/votes\.alan0828\.cloud/);
   });
