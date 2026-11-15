@@ -2,6 +2,7 @@ import { isAuthorized, unauthorized } from "@/lib/auth";
 import { postIngest } from "@/lib/ingest";
 import { consumeRateLimit, rateLimited, releaseProbeLock } from "@/lib/limits";
 import { scrapeVisibleChart } from "@/lib/scrape";
+import { getSiteConfig } from "@/lib/site-config";
 import { PROBE_TIMEOUT_MS } from "@/lib/targets";
 
 export const runtime = "nodejs";
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
       } else if (!result.ingest.ok) {
         result.notes.push(`入库失败：${result.ingest.reason}`);
       } else {
-        result.notes.push("已把本轮可持久化行 POST 到 votes ingest（201 新样本 / 200 源窗去重）。");
+        result.notes.push(getSiteConfig().ingestSuccessNote);
       }
     } else {
       result.notes = [...(result.notes || []), "整轮没有可入库的真实总票，未调用 ingest。"];

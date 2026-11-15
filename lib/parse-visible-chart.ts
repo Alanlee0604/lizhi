@@ -1,5 +1,5 @@
 import { PERIOD, TARGET_SONGS, ZONE_NAME } from "./targets";
-import type { PlatformVotes, SongReading } from "./types";
+import type { PlatformVotes, SongReading, TargetSong } from "./types";
 
 const PLATFORM_LABELS = {
   aiLizhi: ["ai荔枝", "荔枝"],
@@ -7,7 +7,10 @@ const PLATFORM_LABELS = {
   qqMusic: ["QQ音乐", "qq音乐"],
 } as const;
 
-export function looksLikeRestriction(visibleText: string): {
+export function looksLikeRestriction(
+  visibleText: string,
+  options?: { collectAllChartRows?: boolean; titles?: string[]; boardMode?: string },
+): {
   kind: "login" | "captcha" | "risk_control" | "chart_not_visible" | null;
   message: string;
 } {
@@ -17,14 +20,25 @@ export function looksLikeRestriction(visibleText: string): {
   if (/访问过于频繁|风控|异常访问/.test(visibleText)) {
     return { kind: "risk_control", message: "可见页面出现风控提示，已停止。" };
   }
-  const hasChart =
-    visibleText.includes(ZONE_NAME) &&
-    TARGET_SONGS.every((s) => visibleText.includes(s.title));
+  const titles = options?.titles ?? TARGET_SONGS.map((song) => song.title);
+  const heatMode = options?.collectAllChartRows && options.boardMode !== "xian-da";
+  const hasChart = heatMode
+    ? visibleText.includes("本周热力歌曲") && visibleText.includes("热力值")
+    : options?.collectAllChartRows
+      ? (visibleText.includes("鲜打专区") || visibleText.includes("热力歌曲")) && visibleText.includes("票")
+      : visibleText.includes(ZONE_NAME) && titles.every((title) => visibleText.includes(title));
   if (!hasChart && /请登录|登录后查看榜单/.test(visibleText)) {
     return { kind: "login", message: "榜单不可见且出现登录墙，已停止。" };
   }
   if (!hasChart) {
-    return { kind: "chart_not_visible", message: "公开页未见鲜打专区目标歌曲，已停止。" };
+    return {
+      kind: "chart_not_visible",
+      message: heatMode
+        ? "公开页未见本周热力歌曲热力值，已停止。"
+        : options?.collectAllChartRows
+          ? "公开页未见目标公开榜，已停止。"
+          : "公开页未见鲜打专区目标歌曲，已停止。",
+    };
   }
   return { kind: null, message: "" };
 }
@@ -56,7 +70,7 @@ export function parseSourceUpdateText(zoneText: string): string | null {
   return match ? `更新至${match[1]}` : null;
 }
 
-function parseVoteNumber(raw: string): number | null {
+export function parseVoteNumber(raw: string): number | null {
   const cleaned = raw.replace(/,/g, "").trim();
   if (!cleaned) return null;
   const value = Number(cleaned);
@@ -131,8 +145,11 @@ export function isDetailDomHydrated(visibleText: string): boolean {
   );
 }
 
-export function identifyDetailTarget(visibleText: string): (typeof TARGET_SONGS)[number] | null {
-  const hits = TARGET_SONGS.filter((target) => visibleText.includes(target.title) && visibleText.includes(target.artist));
+export function identifyDetailTarget(
+  visibleText: string,
+  targets: readonly TargetSong[] = TARGET_SONGS,
+): TargetSong | null {
+  const hits = targets.filter((target) => visibleText.includes(target.title) && visibleText.includes(target.artist));
   return hits.length === 1 ? hits[0] : null;
 }
 

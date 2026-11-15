@@ -1,18 +1,20 @@
 import { loadSharedHistory } from "@/lib/history";
+import { getSiteConfig } from "@/lib/site-config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const site = getSiteConfig();
   const history = await loadSharedHistory();
   if (!history.ok) {
     return Response.json(
       {
         ok: false,
         architecture: {
-          mode: "shared-source",
+          mode: site.architectureMode,
           migrated: false,
-          source: "https://votes.alan0828.cloud/api/state",
+          source: site.defaultStateUrl,
           corsBrowserDirect: false,
         },
         error: history.error,

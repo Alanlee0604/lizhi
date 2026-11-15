@@ -1,9 +1,13 @@
 import { encodeObservationExcerpt } from "./observations";
-import { DEFAULT_INGEST_URL } from "./targets";
+import { getSiteConfig, VOTES_INGEST_HOST } from "./site-config";
 import { combineShanghaiClock, isPositiveInt } from "./source-time";
 import type { ArtistId, IngestResult, ProbeSuccess, SongReading } from "./types";
 
-const ALLOWED_ARTIST_IDS = new Set<ArtistId>(["anqi", "huangcancan"]);
+function artistAllowed(artistId: ArtistId): boolean {
+  const site = getSiteConfig();
+  if (site.allowAnyArtistId) return artistId.length > 0 && artistId.length <= 96;
+  return artistId === "anqi" || artistId === "huangcancan";
+}
 
 export type IngestArtistRecord = {
   artistId: ArtistId;
@@ -19,9 +23,15 @@ export type IngestArtistRecord = {
   origin: "public_html";
   liveCollector: true;
   observer: "vercel_function_chromium";
-  sourceId: "yobang-x-plan-p9";
+  sourceId: string;
   notes: string;
   rawExcerpt: string;
+  artist?: string;
+  title?: string;
+  board?: string | null;
+  period?: string | null;
+  metric?: "votes" | "heat";
+  heat?: number;
 };
 
 function platformsFor(song: SongReading): IngestArtistRecord["platforms"] {
@@ -33,18 +43,19 @@ function platformsFor(song: SongReading): IngestArtistRecord["platforms"] {
 }
 
 export function buildIngestRecords(result: ProbeSuccess): IngestArtistRecord[] {
+  const site = getSiteConfig();
   const collectedAt = new Date(result.collectedAtUtc);
   const records: IngestArtistRecord[] = [];
   for (const song of result.songs) {
     if (!song.found) continue;
-    if (!ALLOWED_ARTIST_IDS.has(song.artistId)) continue;
+    if (!artistAllowed(song.artistId)) continue;
     if (!isPositiveInt(song.totalVotes)) continue;
     const sourceDisplayedUpdatedAt = combineShanghaiClock(
       song.sourceUpdateText || result.sourceUpdateText,
       collectedAt,
     );
     if (!sourceDisplayedUpdatedAt) continue;
-    records.push({
+    const record: IngestArtistRecord = {
       artistId: song.artistId,
       total: song.totalVotes,
       sourceDisplayedUpdatedAt,
@@ -54,10 +65,14 @@ export function buildIngestRecords(result: ProbeSuccess): IngestArtistRecord[] {
       origin: "public_html",
       liveCollector: true,
       observer: "vercel_function_chromium",
-      sourceId: "yobang-x-plan-p9",
-      notes: song.platformMiss
-        ? `visible public chart + song-detail DOM; 三端未采集到：${song.platformMiss}；null 不是 0，不断言腾讯未提供`
-        : "visible public chart + song-detail DOM; obsj in rawExcerpt is this-round platforms from the public detail page",
+      sourceId: song.board ? `${site.sourceId}:${song.board}` : site.sourceId,
+      notes: site.metric === "heat"
+        ? song.platformMiss
+          ? `visible 本周热力歌曲 DOM; 热力值不是鲜打票；分端未采集到：${song.platformMiss}`
+          : "visible 本周热力歌曲 DOM; 热力值不是鲜打票；分端仅在详情实有时记录"
+        : song.platformMiss
+          ? `visible public chart + song-detail DOM; 三端未采集到：${song.platformMiss}；null 不是 0，不断言腾讯未提供`
+          : "visible public chart + song-detail DOM; obsj in rawExcerpt is this-round platforms from the public detail page",
       rawExcerpt: encodeObservationExcerpt({
         sourceUpdateText: song.sourceUpdateText || result.sourceUpdateText,
         artist: song.artist,
@@ -67,7 +82,16 @@ export function buildIngestRecords(result: ProbeSuccess): IngestArtistRecord[] {
         platforms: platformsFor(song),
         miss: song.platformMiss,
       }),
-    });
+    };
+    if (site.allowAnyArtistId) {
+      record.artist = song.artist;
+      record.title = song.title;
+      record.board = song.board || "weekly-heat";
+      record.period = song.period || result.period;
+      record.metric = site.metric;
+      if (site.metric === "heat") record.heat = song.totalVotes;
+    }
+    records.push(record);
   }
   return records;
 }
@@ -118,13 +142,26 @@ export async function postIngest(result: ProbeSuccess): Promise<IngestResult> {
       attempted: false,
       ok: false,
       skipped: true,
-      reason: "no ingestable rows (need artistId anqi|huangcancan, positive total, parseable sourceDisplayedUpdatedAt).",
+      reason: getSiteConfig().allowAnyArtistId
+        ? "no ingestable rows (need positive total and parseable sourceDisplayedUpdatedAt)."
+        : "no ingestable rows (need artistId anqi|huangcancan, positive total, parseable sourceDisplayedUpdatedAt).",
       status: null,
       body: null,
     };
   }
 
-  const url = process.env.INGEST_URL || DEFAULT_INGEST_URL;
+  const site = getSiteConfig();
+  const url = process.env.INGEST_URL || site.defaultIngestUrl;
+  if (site.forbidVotesIngest && url.includes(VOTES_INGEST_HOST)) {
+    return {
+      attempted: false,
+      ok: false,
+      skipped: true,
+      reason: "isolated xplan-kw must not POST votes.alan0828.cloud",
+      status: null,
+      body: null,
+    };
+  }
   const parts: string[] = [];
   let ok = true;
   let lastStatus: number | null = null;

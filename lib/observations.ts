@@ -1,4 +1,5 @@
 import { platformMissLabel } from "./platform-miss";
+import { isArtistId } from "./song-id";
 import { combineShanghaiClock } from "./source-time";
 import type { ArtistId, PlatformVotes } from "./types";
 
@@ -47,6 +48,7 @@ export type ObservationRow = {
   sourceDisplayedUpdatedAt: string | null;
   sourceLabel: string | null;
   sourceUnchanged: boolean;
+  byArtist?: Record<string, ObservationArtist | null>;
   anqi: ObservationArtist | null;
   huangcancan: ObservationArtist | null;
 };
@@ -87,10 +89,14 @@ export function encodeObservationExcerpt(input: {
 }
 
 function asArtistId(value: string | null | undefined): ArtistId | null {
-  if (value === "anqi" || value === "huangcancan") return value;
-  if (value?.includes("安崎")) return "anqi";
-  if (value?.includes("黄灿灿") || value?.includes("灿灿")) return "huangcancan";
-  return null;
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (isArtistId(trimmed) && (trimmed.includes(":") || trimmed === "anqi" || trimmed === "huangcancan")) {
+    return trimmed;
+  }
+  if (trimmed.includes("安崎")) return "anqi";
+  if (trimmed.includes("黄灿灿") || trimmed.includes("灿灿")) return "huangcancan";
+  return isArtistId(trimmed) ? trimmed : null;
 }
 
 function parsePlatformsJson(raw: string): { platforms: PlatformVotes; structured: boolean; miss: string | null } {
@@ -197,15 +203,11 @@ export function groupAttemptRounds(readings: ParsedAttemptReading[]): Observatio
 
   const rows: ObservationRow[] = [];
   for (const bucket of buckets) {
-    let anqi: ObservationArtist | null = null;
-    let huangcancan: ObservationArtist | null = null;
+    const byArtist: Record<string, ObservationArtist | null> = {};
     for (const reading of bucket) {
       const snap = snapshotFromAttempt(reading);
-      if (reading.artistId === "anqi") {
-        if (!anqi || reading.at > (anqi.collectedAt || "")) anqi = snap;
-      } else if (!huangcancan || reading.at > (huangcancan.collectedAt || "")) {
-        huangcancan = snap;
-      }
+      const current = byArtist[reading.artistId];
+      if (!current || reading.at > (current.collectedAt || "")) byArtist[reading.artistId] = snap;
     }
     const collectedAt = bucket.map((item) => item.at).sort().at(-1);
     if (!collectedAt) continue;
@@ -217,8 +219,9 @@ export function groupAttemptRounds(readings: ParsedAttemptReading[]): Observatio
       sourceDisplayedUpdatedAt,
       sourceLabel: sourceDisplayedUpdatedAt ? formatShanghai(sourceDisplayedUpdatedAt) : null,
       sourceUnchanged: false,
-      anqi,
-      huangcancan,
+      byArtist,
+      anqi: byArtist.anqi || null,
+      huangcancan: byArtist.huangcancan || null,
     });
   }
 

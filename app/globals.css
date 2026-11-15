@@ -118,6 +118,10 @@ code {
   color: var(--accent);
 }
 
+.card.generic h2 {
+  color: #fde68a;
+}
+
 .badge {
   font-size: 0.72rem;
   padding: 0.2rem 0.55rem;

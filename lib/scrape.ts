@@ -8,9 +8,11 @@ import {
   type CapturedDetail,
 } from "./assemble-probe";
 import { allocateDetailSlots, platformsHydrated, slotDeadline } from "./detail-assign";
+import { readPublicBoards } from "./chart-boards";
 import { identifyDetailTarget, looksLikeRestriction, parseSongDetail, readTargetSongs } from "./parse-visible-chart";
 import { platformsAllNumeric } from "./platform-miss";
-import { DETAIL_URLS, FINAL_URL, SCRAPE_BUDGET_MS, SOURCE_URL, TARGET_SONGS } from "./targets";
+import { getSiteConfig } from "./site-config";
+import { FINAL_URL, SCRAPE_BUDGET_MS, TARGET_SONGS } from "./targets";
 import { beijingNow } from "./time";
 import type { PlatformVotes, ProbeFailure, ProbeResult, ProbeSuccess } from "./types";
 
@@ -297,16 +299,20 @@ function successFromParts(input: {
   sourceUpdateText: string | null;
   finalUrl: string;
   screenshotJpegBase64: string | null;
+  period?: string | null;
+  zoneName?: string;
+  sourceUrl?: string;
+  chartTitle?: string;
 }): ProbeSuccess {
+  const site = getSiteConfig();
   return {
     ok: true,
     layer: "vercel-function-chromium",
-    chartTitle: "打歌2026·X舞台",
-    period: "第9期",
-    zoneName: "鲜打专区",
-    sourceUrl: SOURCE_URL,
+    chartTitle: input.chartTitle || site.chartTitle,
+    period: input.period || site.periodFallback || "未标期数",
+    zoneName: input.zoneName || site.zoneName,
+    sourceUrl: input.sourceUrl || site.sourceUrl,
     finalUrl: input.finalUrl,
-    sourceUpdateText: input.sourceUpdateText,
     collectedAtUtc: input.collected.utc,
     collectedAtBeijing: input.collected.beijing,
     songs: input.songs,
@@ -322,12 +328,18 @@ export async function scrapeVisibleChart(options: {
   includeScreenshot?: boolean;
   rateLimit: { limit: string; retryAfterSeconds: number };
 }): Promise<ProbeResult> {
+  const site = getSiteConfig();
   const collected = beijingNow();
   const rateLimit = options.rateLimit;
   const deadline = Date.now() + SCRAPE_BUDGET_MS;
+  const sourceUrl = site.sourceUrl;
+  const finalFallback = site.finalUrl || FINAL_URL;
+  const detailUrls = [...site.detailUrls];
   const notes: string[] = [
     "layer=vercel-function-chromium：浏览器在已部署的 Vercel Function 进程内启动，不是 Vercel Sandbox 会话。",
-    "三端只从用户给出的两条公开详情短链读取可见 DOM；身份按终页歌名/歌手绑定，不按 slug 猜测。",
+    site.collectAllChartRows
+      ? `公开榜从 ${sourceUrl} 读取可见 DOM。只采本周热力歌曲热力值，不采鲜打专区票，不点推荐，不用旧详情短链。推荐倒计时/第10期福利不是截止时间。`
+      : "三端只从用户给出的两条公开详情短链读取可见 DOM；身份按终页歌名/歌手绑定，不按 slug 猜测。",
     "不点击总榜「去支持」/歌曲行。总榜弹层是 QQ音乐/酷狗/酷我参与选择，不是分项详情。",
     "不监听网络、不调用未公开 API、不点击确认投票/去攒票。",
     "单页或截图失败不丢已读数字；总榜失败仍会尝试入库已有身份和源时间的详情。",
@@ -335,6 +347,7 @@ export async function scrapeVisibleChart(options: {
   const includeScreenshot = options.includeScreenshot === true;
   const state: BrowserState = { browser: null, relaunches: 0 };
   const details: DetailRead[] = [];
+  let detectedPeriod: string | null = site.periodFallback;
 
   const finishWithDetails = (
     chartSongs: ReturnType<typeof readTargetSongs>["songs"] | null,
@@ -354,14 +367,18 @@ export async function scrapeVisibleChart(options: {
     for (const song of assembled.songs) {
       if (!song.found) notes.push(`${song.artist} 本轮未见可入库总票；不拿邻时或另一人的数填缺口。`);
     }
-    for (const target of TARGET_SONGS) {
+    for (const target of site.targetSongs) {
       const bound = details.some((detail) => detail.artistId === target.artistId);
       if (!bound) {
         notes.push(`${target.artist} 详情短链可见 DOM 未识别到该人，已把该 URL 的真实缺失原因绑到此人。`);
       }
     }
     if (assembled.songs.some((song) => !platformsAllNumeric(song.platforms))) {
-      notes.push("至少一首目标歌曲三端未采集到；缺失原因已写入 platformMiss / obsj.miss，不断言腾讯未提供。");
+      notes.push(
+        site.metric === "heat"
+          ? "主榜未见分端热力值；未把鲜打三端票数混入。缺失为 null，不写成 0。"
+          : "至少一首目标歌曲三端未采集到；缺失原因已写入 platformMiss / obsj.miss，不断言腾讯未提供。",
+      );
     }
     if (!probeHasPersistableSongs(assembled.songs)) {
       return failureResult(collected, notes, rateLimit, chartError || "本轮没有可入库的真实总票", /timeout/i.test(chartError || ""));
@@ -375,15 +392,22 @@ export async function scrapeVisibleChart(options: {
       sourceUpdateText: assembled.sourceUpdateText,
       finalUrl,
       screenshotJpegBase64: shot ? shot.toString("base64") : null,
+      period: detectedPeriod,
+      sourceUrl,
+      zoneName: site.zoneName,
     });
   };
 
   try {
     state.browser = await launchBrowser();
-    const { perDetailMs } = allocateDetailSlots({ urlCount: DETAIL_URLS.length });
-    notes.push(`详情按 URL 均分时限 ${perDetailMs}ms，不把第一首的剩余时间留给第二首。`);
+    const { perDetailMs } = allocateDetailSlots({ urlCount: Math.max(detailUrls.length, 1) });
+    if (detailUrls.length > 0) {
+      notes.push(`详情按 URL 均分时限 ${perDetailMs}ms，不把第一首的剩余时间留给第二首。`);
+    } else {
+      notes.push("不打开旧鲜打详情短链。仅当本周热力歌曲详情实际显示分端热力值时才采集分端；主榜目前按未见分端记录。");
+    }
 
-    for (const url of DETAIL_URLS) {
+    for (const url of detailUrls) {
       const browser = await ensureBrowser(state, deadline, notes);
       if (!browser) {
         details.push(emptyDetail(url, "timeout", `${url} 浏览器不可用且重启预算已用尽，跳过该详情。`));
@@ -403,7 +427,7 @@ export async function scrapeVisibleChart(options: {
     let chartError: string | null = null;
     let chartSongs: ReturnType<typeof readTargetSongs>["songs"] | null = null;
     let chartSourceUpdateText: string | null = null;
-    let finalUrl = FINAL_URL;
+    let finalUrl = finalFallback;
     const browser = await ensureBrowser(state, deadline, notes);
     if (!browser) {
       chartError = "总榜前浏览器已断开，重启预算已用尽。";
@@ -412,23 +436,44 @@ export async function scrapeVisibleChart(options: {
       await preparePage(page);
       try {
         const chartTimeout = Math.max(8_000, Math.min(22_000, deadline - Date.now()));
-        const response = await gotoWithRetry(page, SOURCE_URL, chartTimeout);
+        const response = await gotoWithRetry(page, sourceUrl, chartTimeout);
         const status = response?.status() ?? 0;
         if (status >= 400) {
           chartError = `公开榜 HTTP ${status}`;
         } else {
           await page.waitForFunction(
-            () => document.body && document.body.innerText.includes("鲜打专区"),
+            () => {
+              const text = document.body?.innerText || "";
+              return text.includes("鲜打专区") || text.includes("热力歌曲榜");
+            },
             { timeout: Math.min(12_000, Math.max(4_000, deadline - Date.now())) },
           );
           await new Promise((r) => setTimeout(r, Math.min(2_000, Math.max(0, deadline - Date.now() - 1_000))));
           await dismissNonVote(page);
           const chartText = await visibleText(page);
-          finalUrl = page.url() || FINAL_URL;
-          const restriction = looksLikeRestriction(chartText);
+          finalUrl = page.url() || finalFallback;
+          const restriction = looksLikeRestriction(chartText, {
+            collectAllChartRows: site.collectAllChartRows,
+            titles: site.targetSongs.map((song) => song.title),
+            boardMode: site.boardMode,
+          });
           if (restriction.kind) {
             notes.push(`总榜限制：${restriction.message}；已读详情仍尝试入库。`);
             chartError = restriction.message;
+          } else if (site.collectAllChartRows) {
+            const parsed = readPublicBoards(chartText, site.boardMode);
+            detectedPeriod = parsed.period;
+            chartSongs = parsed.songs.map((song) => ({
+              ...song,
+              period: song.period || parsed.period,
+              sourceUpdateText: song.sourceUpdateText || parsed.sourceUpdateText,
+            }));
+            chartSourceUpdateText = parsed.sourceUpdateText;
+            for (const board of parsed.boards) {
+              notes.push(
+                `${board.label} 可见 ${board.songs.filter((song) => song.found).length} 首；源时间 ${board.sourceUpdateText || "未提供"}。`,
+              );
+            }
           } else {
             const parsed = readTargetSongs(chartText);
             chartSongs = parsed.songs;
@@ -447,7 +492,7 @@ export async function scrapeVisibleChart(options: {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     notes.push(`采集外层错误：${message}`);
-    const recovered = finishWithDetails(null, null, message, FINAL_URL);
+    const recovered = finishWithDetails(null, null, message, finalFallback);
     if (recovered.ok) return recovered;
     return failureResult(collected, notes, rateLimit, message, /timeout|Timeout/i.test(message));
   } finally {

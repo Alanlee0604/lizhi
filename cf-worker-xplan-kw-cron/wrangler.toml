@@ -1,0 +1,13 @@
+name = "lizhi-xplan-kw-probe-cron"
+main = "src/index.js"
+compatibility_date = "2026-11-15"
+
+# Schedule is attached via the Cloudflare API after secrets exist.
+# crons = ["*/2 * * * *"]
+#
+# Required secrets (never commit):
+#   PROBE_URL
+#   PROBE_TOKEN
+#   VERCEL_AUTOMATION_BYPASS_SECRET
+# STOP_AT is optional. Do not inherit votes 11/13 STOP_AT.
+# Do not set STOP_AT from 推荐倒计时 or 第10期福利.

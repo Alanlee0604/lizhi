@@ -1,4 +1,4 @@
-export type ArtistId = "anqi" | "huangcancan";
+export type ArtistId = string;
 
 export type PlatformVotes = {
   aiLizhi: number | null;
@@ -24,6 +24,9 @@ export type SongReading = {
   platforms: PlatformVotes;
   platformMiss: string | null;
   sourceUpdateText?: string | null;
+  board?: string | null;
+  boardLabel?: string | null;
+  period?: string | null;
 };
 
 export type Restriction = {

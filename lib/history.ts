@@ -1,6 +1,7 @@
-import { buildObservationRows, OBSERVATION_CADENCE_MINUTES, type ObservationRow } from "./observations";
+import { buildObservationRows, OBSERVATION_CADENCE_MINUTES, type ObservationArtist, type ObservationRow } from "./observations";
 import { platformMissLabel, platformsAllNumeric } from "./platform-miss";
-import { DEFAULT_STATE_URL } from "./targets";
+import { getSiteConfig, type ArchitectureMode } from "./site-config";
+import { isArtistId, splitArtistId } from "./song-id";
 import { beijingNow } from "./time";
 import type { ArtistId } from "./types";
 
@@ -33,6 +34,7 @@ export type HistorySnapshot = {
 export type TimelineRow = {
   sourceDisplayedUpdatedAt: string;
   sourceLabel: string;
+  songs?: Record<string, HistorySnapshot | null>;
   anqi: HistorySnapshot | null;
   huangcancan: HistorySnapshot | null;
 };
@@ -40,6 +42,8 @@ export type TimelineRow = {
 export type HistoryArtistView = {
   artistId: ArtistId;
   displayName: string;
+  board: string | null;
+  boardLabel: string | null;
   songTitle: string | null;
   sampleCount: number;
   latest: HistorySnapshot | null;
@@ -64,11 +68,16 @@ export type CollectionGap = {
 export type HistoryPayload = {
   ok: true;
   architecture: {
-    mode: "shared-source";
+    mode: ArchitectureMode;
     migrated: false;
     source: string;
     note: string;
     corsBrowserDirect: false;
+    pendingScope?: boolean;
+    siteId?: string;
+    pageTitle?: string;
+    metricLabel?: string;
+    isolation?: { currentPeriod: string | null; previousPeriod: string | null; changed: boolean };
   };
   fetchedAtUtc: string;
   fetchedAtBeijing: string;
@@ -100,7 +109,7 @@ export type HistoryPayload = {
   };
   observationCadenceMinutes: number;
   observationRetention: {
-    source: "votes.attempts.rawExcerpt";
+    source: string;
     attemptsReturned: number;
     note: string;
   };
@@ -178,7 +187,7 @@ export function platformFill(platforms: HistoryPlatforms): "all_numeric" | "all_
   return "mixed";
 }
 
-export function resolveStateUrl(raw = process.env.STATE_URL || DEFAULT_STATE_URL): string | null {
+export function resolveStateUrl(raw = process.env.STATE_URL || getSiteConfig().defaultStateUrl): string | null {
   if (!/^https:\/\//i.test(raw)) return null;
   return raw;
 }
@@ -192,7 +201,7 @@ function asStringOrNull(value: unknown): string | null {
 }
 
 function asArtistId(value: unknown): ArtistId | null {
-  return value === "anqi" || value === "huangcancan" ? value : null;
+  return isArtistId(value) ? value.trim() : null;
 }
 
 function platformsOf(raw: unknown): HistoryPlatforms {
@@ -264,14 +273,20 @@ export function buildTimeline(snapshots: HistorySnapshot[]): TimelineRow[] {
       row = {
         sourceDisplayedUpdatedAt: snap.sourceDisplayedUpdatedAt,
         sourceLabel: formatShanghai(snap.sourceDisplayedUpdatedAt) || snap.sourceDisplayedUpdatedAt,
+        songs: {},
         anqi: null,
         huangcancan: null,
       };
       bySource.set(snap.sourceDisplayedUpdatedAt, row);
     }
-    const current = row[snap.artistId];
+    if (!row.songs) row.songs = {};
+    const current =
+      row.songs[snap.artistId] ||
+      (snap.artistId === "anqi" || snap.artistId === "huangcancan" ? row[snap.artistId] : null);
     if (!current || (snap.collectedAt || "") > (current.collectedAt || "")) {
-      row[snap.artistId] = snap;
+      row.songs[snap.artistId] = snap;
+      if (snap.artistId === "anqi") row.anqi = snap;
+      if (snap.artistId === "huangcancan") row.huangcancan = snap;
     }
   }
   return [...bySource.values()].sort((a, b) =>
@@ -284,9 +299,13 @@ function artistView(raw: unknown, artistId: ArtistId, fallbackName: string, snap
   const freshness = row.freshness && typeof row.freshness === "object" ? (row.freshness as Record<string, unknown>) : null;
   const deltas = row.deltas && typeof row.deltas === "object" ? (row.deltas as Record<string, unknown>) : null;
   const latest = normalizeSnapshot(row.latest) || snapshots.find((item) => item.artistId === artistId) || null;
+  const split = splitArtistId(artistId);
+  const board = asStringOrNull(row.board) || split.board;
   return {
     artistId,
     displayName: asStringOrNull(row.displayName) || fallbackName,
+    board,
+    boardLabel: asStringOrNull(row.boardLabel) || (board === "weekly-heat" ? "本周热力歌曲榜" : board === "xian-da" ? "鲜打专区" : null),
     songTitle: asStringOrNull(row.songTitle),
     sampleCount: snapshots.filter((item) => item.artistId === artistId).length,
     latest,
@@ -307,7 +326,10 @@ export function overlayObservationPlatforms(
   artist: HistoryArtistView,
   observations: ObservationRow[],
 ): HistoryArtistView {
-  const obs = observations[0]?.[artist.artistId] || null;
+  const latestObs = observations[0];
+  const obs: ObservationArtist | null =
+    latestObs?.byArtist?.[artist.artistId] ||
+    (artist.artistId === "anqi" || artist.artistId === "huangcancan" ? latestObs?.[artist.artistId] || null : null);
   if (!artist.latest) {
     return { ...artist, platformMissReason: null };
   }
@@ -346,11 +368,13 @@ export function overlayObservationPlatforms(
       ? platformMissLabel(obs.platformMiss)
       : platformsAllNumeric(obs.platforms)
         ? null
-        : "总榜已读，该轮未采到三端（不是断言腾讯未提供）",
+        : artist.artistId.startsWith("weekly-heat:")
+          ? "主榜已读，该轮未见分端热力值（不是把鲜打票填进来）"
+          : "总榜已读，该轮未采到三端（不是断言腾讯未提供）",
   };
 }
 
-export function buildHistoryPayload(state: unknown, source = DEFAULT_STATE_URL): HistoryPayload {
+export function buildHistoryPayload(state: unknown, source = getSiteConfig().defaultStateUrl): HistoryPayload {
   const root = state && typeof state === "object" ? (state as Record<string, unknown>) : {};
   const edition = root.edition && typeof root.edition === "object" ? (root.edition as Record<string, unknown>) : {};
   const collector = root.collector && typeof root.collector === "object" ? (root.collector as Record<string, unknown>) : {};
@@ -362,19 +386,39 @@ export function buildHistoryPayload(state: unknown, source = DEFAULT_STATE_URL):
   const observations = buildObservationRows(root.attempts);
   const collectionGaps = collectionGapsOf(root.attempts);
   const collected = beijingNow();
+  const isolationRaw = root.isolation && typeof root.isolation === "object" ? (root.isolation as Record<string, unknown>) : {};
+  const site = getSiteConfig();
   const sourceTimes = timeline.map((row) => row.sourceDisplayedUpdatedAt);
   const fills = snapshots.map((item) => platformFill(item.platforms));
   const seriesPoints = Array.isArray(root.series) ? root.series.length : timeline.length;
   const attemptsReturned = Array.isArray(root.attempts) ? root.attempts.length : 0;
   const observationTimes = observations.map((row) => row.collectedAt);
+  const viewKeys = Object.keys(views);
+  const artistIds =
+    site.id === "p9"
+      ? (["huangcancan", "anqi"] as ArtistId[])
+      : [...new Set([...viewKeys, ...snapshots.map((item) => item.artistId)])].sort((a, b) => {
+          const rankA = snapshots.find((item) => item.artistId === a)?.rank ?? 999;
+          const rankB = snapshots.find((item) => item.artistId === b)?.rank ?? 999;
+          return rankA - rankB || a.localeCompare(b, "zh-CN");
+        });
   return {
     ok: true,
     architecture: {
-      mode: "shared-source",
+      mode: site.architectureMode,
       migrated: false,
       source,
-      note: "只读共享 votes.alan0828.cloud 原数据库，不是复制搬库。折线按 attempts 检查时间（约 2 分钟）；源更新时间另计。旧 API 无 CORS，由本站服务端 GET 代理。",
+      note: site.architectureNote,
       corsBrowserDirect: false,
+      pendingScope: site.pendingScope,
+      siteId: site.id,
+      pageTitle: site.pageTitle,
+      metricLabel: site.metricLabel,
+      isolation: {
+        currentPeriod: asStringOrNull(isolationRaw.currentPeriod) || asStringOrNull(edition.term),
+        previousPeriod: asStringOrNull(isolationRaw.previousPeriod),
+        changed: isolationRaw.changed === true,
+      },
     },
     fetchedAtUtc: collected.utc,
     fetchedAtBeijing: collected.beijing,
@@ -393,9 +437,12 @@ export function buildHistoryPayload(state: unknown, source = DEFAULT_STATE_URL):
     },
     observationCadenceMinutes: OBSERVATION_CADENCE_MINUTES,
     observationRetention: {
-      source: "votes.attempts.rawExcerpt",
+      source: site.id === "xplan-kw" ? "xplan-kw.attempts.rawExcerpt" : "votes.attempts.rawExcerpt",
       attemptsReturned,
-      note: `GET /api/state 当前只回传 ${attemptsReturned} 条 attempts（滚动窗口）。2 分钟观测轴只使用这些检查的 rawExcerpt，不把后来的 snapshot 倒推进窗口外的缺口。长期持久化需要独立 observations 表，见 PR。`,
+      note:
+        site.id === "xplan-kw"
+          ? `独立库 GET /api/state 回传 ${attemptsReturned} 条 attempts。2 分钟观测轴用检查时间；源更新时间另计。热力值缺失为 null，不写成 0。`
+          : `GET /api/state 当前只回传 ${attemptsReturned} 条 attempts（滚动窗口）。2 分钟观测轴只使用这些检查的 rawExcerpt，不把后来的 snapshot 倒推进窗口外的缺口。长期持久化需要独立 observations 表，见 PR。`,
     },
     counts: {
       snapshots: snapshots.length,
@@ -411,13 +458,18 @@ export function buildHistoryPayload(state: unknown, source = DEFAULT_STATE_URL):
       observations: observations.length,
       observationFrom: observationTimes.at(-1) || null,
       observationTo: observationTimes[0] || null,
-      attemptReadings: observations.reduce((sum, row) => sum + (row.anqi ? 1 : 0) + (row.huangcancan ? 1 : 0), 0),
+      attemptReadings: observations.reduce((sum, row) => {
+        if (row.byArtist) return sum + Object.values(row.byArtist).filter(Boolean).length;
+        return sum + (row.anqi ? 1 : 0) + (row.huangcancan ? 1 : 0);
+      }, 0),
       attemptsReturned,
     },
-    artists: [
-      overlayObservationPlatforms(artistView(views.huangcancan, "huangcancan", "黄灿灿", snapshots), observations),
-      overlayObservationPlatforms(artistView(views.anqi, "anqi", "安崎", snapshots), observations),
-    ],
+    artists: artistIds.map((id) =>
+      overlayObservationPlatforms(
+        artistView(views[id], id, id, snapshots),
+        observations,
+      ),
+    ),
     timeline,
     observations,
     snapshots,

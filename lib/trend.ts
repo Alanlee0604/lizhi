@@ -23,8 +23,32 @@ export function metricValue(
   return typeof value === "number" ? value : null;
 }
 
-export function seriesValues(timeline: ObservationRow[], artist: "anqi" | "huangcancan", metric: TrendMetric): Array<number | null> {
-  return timeline.map((row) => metricValue(row[artist], metric));
+export function observationArtist(
+  row: ObservationRow,
+  artist: string,
+): ObservationArtist | null {
+  if (row.byArtist?.[artist]) return row.byArtist[artist];
+  if (artist === "anqi" || artist === "huangcancan") return row[artist];
+  return null;
+}
+
+export function seriesValues(timeline: ObservationRow[], artist: string, metric: TrendMetric): Array<number | null> {
+  return timeline.map((row) => metricValue(observationArtist(row, artist), metric));
+}
+
+export function observationArtistIds(rows: ObservationRow[]): string[] {
+  const keys = new Set<string>();
+  for (const row of rows) {
+    if (row.byArtist) {
+      for (const key of Object.keys(row.byArtist)) {
+        if (row.byArtist[key]) keys.add(key);
+      }
+    }
+    if (row.anqi) keys.add("anqi");
+    if (row.huangcancan) keys.add("huangcancan");
+  }
+  if (keys.size === 0) return ["huangcancan", "anqi"];
+  return [...keys];
 }
 
 export function toggleMetric(selected: TrendMetric[], metric: TrendMetric): TrendMetric[] {

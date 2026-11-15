@@ -1,5 +1,5 @@
 import { assignDetailsToSongs, platformsHydrated } from "./detail-assign";
-import { TARGET_SONGS } from "./targets";
+import { getSiteConfig } from "./site-config";
 import { isPositiveInt } from "./source-time";
 import type { ArtistId, PlatformVotes, SongReading } from "./types";
 
@@ -46,7 +46,27 @@ export function songsFromDetailsOnly(details: CapturedDetail[]): SongReading[] {
     if (detail.artistId) byArtist.set(detail.artistId, detail);
     else unbound.push(detail);
   }
-  return TARGET_SONGS.map((target) => {
+  const targets = getSiteConfig().targetSongs;
+  if (targets.length === 0) {
+    return details.flatMap((detail) => {
+      if (!detail.artistId || !isPositiveInt(detail.totalVotes)) return [];
+      return [
+        {
+          id: detail.artistId,
+          artistId: detail.artistId,
+          artist: detail.artist || detail.artistId,
+          title: detail.title || "",
+          found: true,
+          rank: isPositiveInt(detail.rank) ? detail.rank : null,
+          totalVotes: detail.totalVotes,
+          platforms: detail.platforms,
+          platformMiss: detail.platformMiss,
+          sourceUpdateText: detail.sourceUpdateText,
+        } satisfies SongReading,
+      ];
+    });
+  }
+  return targets.map((target) => {
     const hit = byArtist.get(target.artistId);
     if (hit) {
       const hasTotal = isPositiveInt(hit.totalVotes);

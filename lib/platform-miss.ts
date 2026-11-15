@@ -8,6 +8,7 @@ export const PLATFORM_MISS = {
   chart_load_failed: "总榜读取失败",
   restriction: "详情页出现验证码或风控",
   unstructured_total_only: "该轮只记录了总票，未尝试读取详情",
+  heat_board_has_no_breakdown: "本周热力歌曲主榜未见分端热力值，未打开旧鲜打详情短链",
 } as const;
 
 export type PlatformMissCode = keyof typeof PLATFORM_MISS;

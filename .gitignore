@@ -5,6 +5,8 @@ node_modules
 .env*.local
 cf-worker/.dev.vars
 cf-worker/node_modules
+cf-worker-xplan-kw-store/.dev.vars
+cf-worker-xplan-kw-cron/.dev.vars
 *.tsbuildinfo
 artifacts
 .DS_Store
