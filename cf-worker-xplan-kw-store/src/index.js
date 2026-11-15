@@ -119,16 +119,21 @@ async function handleState(env) {
       lastCheckAt: latestAttempt?.at || null,
       lastSuccessAt: latestOk?.at || null,
       lastKind: latestOk ? "ingest" : latestAttempt?.kind || null,
-      cadenceMinutes: null,
-      autoEnabled: false,
-      note: "自动采集未启用。本页只展示独立库已入库的热力值，不是鲜打票。",
+      cadenceMinutes: 10,
+      autoEnabled: true,
+      host: "external-grok-bot",
+      cloudflareCron: false,
+      browserRun: false,
+      note: "外部 Grok Bot 约每 10 分钟用正常浏览器采集公开 DOM 并入库。不是 Cloudflare Cron，也未启用 Browser Rendering。本 Worker 不能自证该外部任务永远健康。",
     },
     autoCollection: {
-      enabled: false,
-      cadenceMinutes: null,
-      host: null,
-      reason:
-        "没有常驻 Chromium 采集主机。未启用 Cloudflare Browser Rendering。本临时 Cloud Agent VM 不作为生产采集器。",
+      enabled: true,
+      cadenceMinutes: 10,
+      host: "external-grok-bot",
+      cloudflareCron: false,
+      browserRun: false,
+      reason: null,
+      note: "配置已启用：外部 Grok Bot 约每 10 分钟采集。Worker cron 未调度。状态以最近成功入库时间为准；超过约 20 分钟没有新入库视为可能延迟。",
     },
     views,
     snapshots: (snapshotRows || []).map(snapshotJson),
@@ -273,7 +278,19 @@ export default {
     if (url.pathname === "/api/state" && request.method === "GET") return handleState(env);
     if (url.pathname === "/api/ingest" && request.method === "POST") return handleIngest(request, env);
     if (url.pathname === "/health") {
-      return json({ ok: true, worker: "lizhi-xplan-kw-store", metric: "heat", votes: false });
+      return json({
+        ok: true,
+        worker: "lizhi-xplan-kw-store",
+        metric: "heat",
+        votes: false,
+        autoCollection: {
+          enabled: true,
+          cadenceMinutes: 10,
+          host: "external-grok-bot",
+          cloudflareCron: false,
+          browserRun: false,
+        },
+      });
     }
     return json({ ok: false, error: "not_found" }, 404);
   },

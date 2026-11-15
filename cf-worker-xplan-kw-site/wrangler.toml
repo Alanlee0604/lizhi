@@ -10,6 +10,8 @@ run_worker_first = ["/api/*", "/health"]
 # Optional plain-text binding BUILD_SHA set at deploy. Never bind votes D1.
 # Direct assets-upload requires a JWT Authorization header this connector
 # cannot send, so src/index.js also inlines public/ as a fallback.
+# Custom hostname heat.alan0828.cloud is attached via Workers domains API.
+# Do not add votes.alan0828.cloud here.
 
 [[services]]
 binding = "STORE"

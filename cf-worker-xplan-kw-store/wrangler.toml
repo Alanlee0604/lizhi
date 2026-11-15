@@ -7,5 +7,6 @@ compatibility_date = "2026-11-15"
 # binding = "DB"
 # database_name = "lizhi-xplan-kw"
 # database_id = "2d95fa52-3ef1-4e9b-9b3e-73005d69dc93"
-
-# Required secret: INGEST_TOKEN (never commit)
+#
+# Required secret: INGEST_TOKEN (never commit, never rotate in this workflow).
+# Worker cron stays unscheduled. Collection is an external Grok Bot.

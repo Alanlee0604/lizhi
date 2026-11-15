@@ -13,11 +13,25 @@
       <h1>本周热力歌曲 · 独立观测</h1>
       <p class="lede">
         只读独立库，展示<strong>本周热力歌曲</strong>公开<strong>热力值</strong>，不是已揭榜鲜打票，也不是第10期福利。
-        源站更新时间与采集时间均为 Asia/Shanghai。分端热力仅当详情实际显示时才记录。
+        源站更新时间与采集时间均为 Asia/Shanghai。热力值无三端细分。
       </p>
       <p class="alert" id="auto-banner">正在读取采集状态…</p>
       <p class="meta" id="meta">正在读取独立库…</p>
       <section class="cards" id="cards" aria-label="当前热力值"></section>
+      <section class="chart-block" aria-label="热力值历史折线图">
+        <h2>热力值历史</h2>
+        <p class="muted">
+          横轴为源站更新时间（北京时间），纵轴为热力值。不是鲜打票，无三端细分。
+          缺口保持「未采集到」，不画成 0，也不回填过去时间。若线跨过较大间隔，只连接两端已入库点，不表示期间有观测。
+          默认突出黄灿灿与安崎；图例可开关六首。数量级差大时小数值靠近底轴，可关掉高热力歌曲查看。
+        </p>
+        <div id="chart-legend" class="legend"></div>
+        <p class="muted" id="chart-gaps"></p>
+        <div class="chart-wrap">
+          <svg id="heat-chart" role="img" aria-label="本周热力歌曲热力值折线图"></svg>
+          <div id="chart-tip" class="chart-tip" hidden></div>
+        </div>
+      </section>
       <section>
         <h2>源站去重快照</h2>
         <p class="muted">独立库 UNIQUE(period, artist_id, source_displayed_updated_at)。相同源时间只留一条。热力值缺失显示未采集到，不写成 0。</p>
@@ -43,7 +57,7 @@
       </section>
       <footer>
         <p class="muted" id="foot">
-          本站跑在 Cloudflare Workers Static Assets，不写 votes.alan0828.cloud，不改旧站 DNS/SSO/SuperLIVE。
+          本站跑在 Cloudflare Workers，自定义域名 heat.alan0828.cloud。不写 votes.alan0828.cloud，不改旧站 DNS/SSO/SuperLIVE。
         </p>
       </footer>
     </main>

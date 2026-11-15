@@ -135,6 +135,76 @@ p {
   color: var(--fg);
 }
 
+.chart-block {
+  margin: 8px 0 28px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 10px 0 8px;
+}
+
+.legend label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.legend label.emphasized {
+  font-weight: 600;
+}
+
+.legend i {
+  width: 14px;
+  height: 3px;
+  border-radius: 99px;
+  display: inline-block;
+}
+
+.legend i.thick {
+  height: 5px;
+}
+
+.chart-wrap {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+  padding: 8px 4px 4px;
+}
+
+#heat-chart {
+  display: block;
+  width: 100%;
+  min-width: 640px;
+  height: 280px;
+}
+
+.chart-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 180px;
+  max-width: 280px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0b1720;
+  color: var(--fg);
+  font-size: 0.8rem;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.chart-tip[hidden] {
+  display: none;
+}
+
 .table-wrap {
   overflow: auto;
   border: 1px solid var(--line);
